@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>从水表到花洒 — 入户水压阶梯损、管径摩阻与增压扬程核算</title>
+<style>
+  :root {
+    --bg: #f1f6f9;
+    --surface: #ffffff;
+    --surface-2: #eaf2f7;
+    --ink: #122636;
+    --muted: #4b657a;
+    --line: #c7d9e6;
+    --blue: #0e5a8a;
+    --blue-bg: #e1f1fb;
+    --safe: #147a4c;
+    --safe-bg: #dff6eb;
+    --warn: #a65b0a;
+    --warn-bg: #fef3dc;
+    --danger: #b4232c;
+    --danger-bg: #fde8ea;
+    --radius: 12px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 15px; line-height: 1.55;
+    overflow-x: hidden;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+
+  header.hero {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; padding-bottom: 14px; border-bottom: 2px solid var(--blue); margin-bottom: 14px;
+  }
+  .hero h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; color: var(--blue); }
+  .hero .sub { margin: 5px 0 0; color: var(--muted); font-size: 14px; max-width: 680px; }
+  .fict-pill {
+    font-size: 12px; color: var(--blue); background: var(--blue-bg);
+    border: 1px solid #a8d4f0; padding: 4px 10px; border-radius: 999px; font-weight: 700; white-space: nowrap;
+  }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+  .presets span { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .preset-btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 999px; padding: 5px 11px; font-size: 12.5px; cursor: pointer;
+    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .preset-btn:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+  .error-banner {
+    display: none; background: var(--danger-bg); border: 1.5px solid #f2b4b9;
+    color: var(--danger); border-radius: 9px; padding: 11px 14px; margin-bottom: 14px; font-size: 14px;
+  }
+  .error-banner.show { display: block; }
+  .error-banner ul { margin: 6px 0 0 18px; padding: 0; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px; margin-bottom: 16px; min-width: 0; max-width: 100%;
+    box-shadow: 0 2px 8px rgba(14, 90, 138, 0.05);
+  }
+  .card h2 {
+    margin: 0 0 11px; font-size: 15.5px; font-weight: 800; color: var(--blue);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card h2 .hint { font-size: 12px; font-weight: 400; color: var(--muted); }
+
+  .verdict-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 14px; border-radius: 9px; font-weight: 700; font-size: 14.5px; margin-bottom: 14px;
+  }
+  .verdict-bar.safe { background: var(--safe-bg); color: var(--safe); }
+  .verdict-bar.warn { background: var(--warn-bg); color: var(--warn); }
+  .verdict-bar.danger { background: var(--danger-bg); color: var(--danger); }
+  .bar-chip {
+    font-family: var(--mono); font-size: 12.5px; background: rgba(255,255,255,0.88); color: var(--ink);
+    padding: 3px 9px; border-radius: 999px; font-weight: 700;
+  }
+
+  .waterfall-wrap {
+    background: #f8fbfd; border: 1px solid var(--line); border-radius: 9px; padding: 10px; margin-bottom: 14px;
+  }
+  .waterfall-wrap svg { width: 100%; height: auto; display: block; }
+
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  }
+  .kpi {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 11px; min-width: 0;
+  }
+  .kpi .kl { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .kpi .kv { font-family: var(--mono); font-size: 18px; font-weight: 800; color: var(--ink); margin-top: 2px; word-break: break-word; }
+  .kpi .ks { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .work-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px;
+    align-items: start;
+  }
+  .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field label { font-size: 11.5px; font-weight: 600; color: var(--ink); }
+  .field input {
+    width: 100%; min-width: 0; padding: 6px 7px; font-size: 13.5px;
+    border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink);
+    font-family: var(--mono);
+  }
+  .field .uh { font-size: 10.5px; color: var(--muted); }
+
+  .undo-bar {
+    display: none; background: var(--blue-bg); border: 1px solid #96c7e8;
+    border-radius: 7px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px;
+    align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .undo-bar.show { display: flex; flex-wrap: wrap; }
+  .sug-list { display: flex; flex-direction: column; gap: 9px; margin-bottom: 14px; }
+  .sug-item {
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface-2);
+  }
+  .sug-item h4 { margin: 0 0 4px; font-size: 13.5px; }
+  .sug-item p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+
+  .table-wrap { width: 100%; overflow-x: auto; margin-bottom: 12px; }
+  table.size-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.size-tbl th, table.size-tbl td {
+    padding: 6px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap;
+  }
+  table.size-tbl th:first-child, table.size-tbl td:first-child { text-align: left; }
+  table.size-tbl th:last-child, table.size-tbl td:last-child { text-align: left; }
+  table.size-tbl th { background: var(--surface-2); color: var(--muted); font-size: 11.5px; }
+  table.size-tbl tr.click-row { cursor: pointer; }
+  table.size-tbl tr.click-row:hover { background: #e6f3fb; }
+  table.size-tbl tr.cur-row { background: var(--blue-bg); font-weight: 700; }
+  .pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .pill.safe { background: var(--safe-bg); color: var(--safe); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.danger { background: var(--danger-bg); color: var(--danger); }
+
+  .btn-bar { display: flex; flex-wrap: wrap; gap: 7px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 6px; padding: 6px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .btn.primary:hover:not(:disabled) { background: #0a466c; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .status-msg { font-size: 12px; color: var(--muted); margin-top: 7px; }
+
+  .boundary-list { margin: 6px 0 0 18px; padding: 0; font-size: 13px; color: var(--muted); line-height: 1.65; }
+  .boundary-list li { margin-bottom: 4px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+  @media (max-width: 900px) {
+    .work-grid { grid-template-columns: minmax(0, 1fr); }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 14px 12px 36px; }
+    .hero h1 { font-size: 22px; }
+    .card { padding: 13px 12px; }
+    .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .kpi .kv { font-size: 15.5px; }
+    table.size-tbl { table-layout: fixed; font-size: 11px; }
+    table.size-tbl th, table.size-tbl td {
+      padding: 5px 2px; white-space: normal; word-break: break-word; line-height: 1.3;
+    }
+    table.size-tbl th:nth-child(1) { width: 32%; }
+    table.size-tbl th:nth-child(2) { width: 15%; }
+    table.size-tbl th:nth-child(3) { width: 17%; }
+    table.size-tbl th:nth-child(4) { width: 18%; }
+    table.size-tbl th:nth-child(5) { width: 18%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <h1>从水表到花洒</h1>
+      <p class="sub">楼下水表压力明明够，为什么开两个龙头花洒就软了？把爬升高度、前置/热水器压降、管径沿程摩阻和弯头阻力排成一条水头瀑布，一眼看清哪一段吃掉了你的水压。</p>
+    </div>
+    <span class="fict-pill">默认参数为虚构工程示例 · 20°C 清水定常管流估算</span>
+  </header>
+
+  <div class="presets" id="presetBar" aria-label="快捷虚构水路场景">
+    <span>试看水路：</span>
+  </div>
+
+  <div class="error-banner" id="errorBanner" role="alert">
+    <strong>输入越界或格式有误，已暂停核算：</strong>
+    <ul id="errorList"></ul>
+  </div>
+
+  <!-- Stage 1: Hydraulic Head Waterfall -->
+  <section class="card" aria-label="入户到花洒逐段水压阶梯瀑布图">
+    <div class="verdict-bar" id="verdictBar">
+      <span id="verdictTitle">计算中…</span>
+      <span class="bar-chip" id="barChip">—</span>
+    </div>
+
+    <div class="waterfall-wrap">
+      <svg id="wfSvg" viewBox="0 0 920 260" role="img" aria-label="从水表到花洒五段水压阶梯瀑布图"></svg>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kl">最大吃压瓶颈</div>
+        <div class="kv" id="kpiTop">—</div>
+        <div class="ks" id="kpiTopSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kl">管内实际流速</div>
+        <div class="kv" id="kpiVel">—</div>
+        <div class="ks" id="kpiVelSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kl">现有管路满压最大流量</div>
+        <div class="kv" id="kpiMaxFlow">—</div>
+        <div class="ks" id="kpiMaxFlowSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kl">达标所需增压扬程</div>
+        <div class="kv" id="kpiPump">—</div>
+        <div class="ks" id="kpiPumpSub"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Stage 2: Parameters + Suggestions & Pipe Size Table -->
+  <div class="work-grid">
+    <section class="card" aria-label="入户水路与管径参数">
+      <h2><span>水路与管径参数</span><span class="hint">改动即重算，自动保存在本机</span></h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="inpInlet">入户水表动压 (MPa)</label>
+          <input id="inpInlet" type="number" min="0.05" max="0.80" step="0.01">
+          <span class="uh">0.1 MPa = 1 bar ≈ 10.2m</span>
+        </div>
+        <div class="field">
+          <label for="inpFlow">同时总流量 (L/min)</label>
+          <input id="inpFlow" type="number" min="2" max="45" step="1">
+          <span class="uh">单花洒常 8–12 · 双开 16–20</span>
+        </div>
+        <div class="field">
+          <label for="inpId">主管实测内径 (mm)</label>
+          <input id="inpId" type="number" min="10" max="40" step="0.2">
+          <span class="uh">4分~13.2 · 6分~16.6 · 1寸~21.2</span>
+        </div>
+        <div class="field">
+          <label for="inpLen">等效管路总长 (m)</label>
+          <input id="inpLen" type="number" min="2" max="100" step="1">
+        </div>
+        <div class="field">
+          <label for="inpElev">爬升高度差 (m)</label>
+          <input id="inpElev" type="number" min="-10" max="40" step="0.5">
+          <span class="uh">屋顶水箱下供可填负值</span>
+        </div>
+        <div class="field">
+          <label for="inpFit">90°弯头/三通 (个)</label>
+          <input id="inpFit" type="number" min="0" max="40" step="1">
+          <span class="uh">每件等效局部阻力 K=0.9</span>
+        </div>
+        <div class="field">
+          <label for="inpDev">串联设备压降 (MPa)</label>
+          <input id="inpDev" type="number" min="0" max="0.30" step="0.01">
+          <span class="uh">前置+净水+燃气热水器</span>
+        </div>
+        <div class="field">
+          <label for="inpRough">管壁粗糙度 (mm)</label>
+          <input id="inpRough" type="number" min="0.001" max="1.0" step="0.005">
+          <span class="uh">PPR~0.015 · 旧镀锌~0.15</span>
+        </div>
+        <div class="field">
+          <label for="inpTarget">花洒舒适动压 (MPa)</label>
+          <input id="inpTarget" type="number" min="0.03" max="0.30" step="0.01">
+          <span class="uh">一般舒适线 0.10 MPa</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="改造建议、管径对照与导出">
+      <h2><span>怎么把花洒水压救回来？</span><span class="hint">点「试改」验证效果，可随时撤销</span></h2>
+      <div class="undo-bar" id="undoBar">
+        <span id="undoText">已试改水路参数</span>
+        <button class="btn" id="btnUndo" type="button">撤销上次试改</button>
+      </div>
+      <div class="sug-list" id="sugList"></div>
+
+      <h2 style="margin-top:4px;"><span>常见家装管径流速与残压对照</span><span class="hint">点行切换对应管径</span></h2>
+      <div class="table-wrap">
+        <table class="size-tbl">
+          <thead>
+            <tr>
+              <th>主管规格</th>
+              <th>流速</th>
+              <th>管+弯损</th>
+              <th>花洒残压</th>
+              <th>判定</th>
+            </tr>
+          </thead>
+          <tbody id="sizeBody"></tbody>
+        </table>
+      </div>
+
+      <div class="btn-bar">
+        <button class="btn" id="btnReset" type="button">恢复默认</button>
+        <button class="btn" id="btnImportJson" type="button">导入 JSON</button>
+        <input id="fileImport" type="file" accept=".json,application/json" class="sr-only">
+        <button class="btn" id="btnCsv" type="button">导出 CSV</button>
+        <button class="btn" id="btnMd" type="button">导出 Markdown</button>
+        <button class="btn" id="btnJson" type="button">导出 JSON</button>
+        <button class="btn primary" id="btnPng" type="button">下载水压瀑布卡 PNG</button>
+      </div>
+      <div class="status-msg" id="statusMsg"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="计算口径与边界声明">
+    <h2><span>计算口径与边界声明</span></h2>
+    <ul class="boundary-list">
+      <li><strong>核心水力公式</strong>：<code>流速 v = Q / (πD²/4)</code>；沿程摩阻按 Darcy–Weisbach 方程 <code>ΔP = f·(L/D)·(ρv²/2)</code> 计算（湍流摩擦因子采用 Swamee–Jain 显式逼近，层流 <code>Re&lt;2300</code> 用 <code>64/Re</code>）；弯头/三通局部阻力按每件等效 <code>K=0.9</code> 累加；爬升静压 <code>ΔP = ρgh</code>（每爬升 10 米约损 0.098 MPa）。</li>
+      <li><strong>为什么 4 分改 6 分效果这么猛？</strong> 同等流量下，沿程摩阻近似与管内径的 <strong>5 次方成反比</strong>（<code>ΔP ∝ 1/D⁵</code>）：内径从 13.2 mm 增至 16.6 mm（仅粗 26%），摩阻即可骤降约三分之二，管内流速与水流噪声也同步大幅回落。</li>
+      <li><strong>不适用范围</strong>：页面默认数值与四套水路场景均为虚构工程示例；按 20 °C 清水单支串联等效管路估算，不含复杂多支路并联环网迭代、瞬态水锤、老管结垢缩径实测或具体品牌增压泵/花洒特性曲线。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+/*__CORE_JS__*/
+</script>
+<script>
+/*__UI_JS__*/
+</script>
+</body>
+</html>

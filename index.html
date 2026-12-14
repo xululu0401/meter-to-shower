@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>从水表到花洒 — 入户水压阶梯损、管径摩阻与增压扬程核算</title>
+<style>
+  :root {
+    --bg: #f1f6f9;
+    --surface: #ffffff;
+    --surface-2: #eaf2f7;
+    --ink: #122636;
+    --muted: #4b657a;
+    --line: #c7d9e6;
+    --blue: #0e5a8a;
+    --blue-bg: #e1f1fb;
+    --safe: #147a4c;
+    --safe-bg: #dff6eb;
+    --warn: #a65b0a;
+    --warn-bg: #fef3dc;
+    --danger: #b4232c;
+    --danger-bg: #fde8ea;
+    --radius: 12px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--sans); font-size: 15px; line-height: 1.55;
+    overflow-x: hidden;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+
+  header.hero {
+    display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+    gap: 12px; padding-bottom: 14px; border-bottom: 2px solid var(--blue); margin-bottom: 14px;
+  }
+  .hero h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; color: var(--blue); }
+  .hero .sub { margin: 5px 0 0; color: var(--muted); font-size: 14px; max-width: 680px; }
+  .fict-pill {
+    font-size: 12px; color: var(--blue); background: var(--blue-bg);
+    border: 1px solid #a8d4f0; padding: 4px 10px; border-radius: 999px; font-weight: 700; white-space: nowrap;
+  }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; align-items: center; }
+  .presets span { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .preset-btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 999px; padding: 5px 11px; font-size: 12.5px; cursor: pointer;
+    max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .preset-btn:hover { background: var(--blue); color: #fff; border-color: var(--blue); }
+
+  .error-banner {
+    display: none; background: var(--danger-bg); border: 1.5px solid #f2b4b9;
+    color: var(--danger); border-radius: 9px; padding: 11px 14px; margin-bottom: 14px; font-size: 14px;
+  }
+  .error-banner.show { display: block; }
+  .error-banner ul { margin: 6px 0 0 18px; padding: 0; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 18px; margin-bottom: 16px; min-width: 0; max-width: 100%;
+    box-shadow: 0 2px 8px rgba(14, 90, 138, 0.05);
+  }
+  .card h2 {
+    margin: 0 0 11px; font-size: 15.5px; font-weight: 800; color: var(--blue);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .card h2 .hint { font-size: 12px; font-weight: 400; color: var(--muted); }
+
+  .verdict-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 14px; border-radius: 9px; font-weight: 700; font-size: 14.5px; margin-bottom: 14px;
+  }
+  .verdict-bar.safe { background: var(--safe-bg); color: var(--safe); }
+  .verdict-bar.warn { background: var(--warn-bg); color: var(--warn); }
+  .verdict-bar.danger { background: var(--danger-bg); color: var(--danger); }
+  .bar-chip {
+    font-family: var(--mono); font-size: 12.5px; background: rgba(255,255,255,0.88); color: var(--ink);
+    padding: 3px 9px; border-radius: 999px; font-weight: 700;
+  }
+
+  .waterfall-wrap {
+    background: #f8fbfd; border: 1px solid var(--line); border-radius: 9px; padding: 10px; margin-bottom: 14px;
+  }
+  .waterfall-wrap svg { width: 100%; height: auto; display: block; }
+
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+  }
+  .kpi {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 9px 11px; min-width: 0;
+  }
+  .kpi .kl { font-size: 11px; color: var(--muted); font-weight: 600; }
+  .kpi .kv { font-family: var(--mono); font-size: 18px; font-weight: 800; color: var(--ink); margin-top: 2px; word-break: break-word; }
+  .kpi .ks { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  .work-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px;
+    align-items: start;
+  }
+  .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field label { font-size: 11.5px; font-weight: 600; color: var(--ink); }
+  .field input {
+    width: 100%; min-width: 0; padding: 6px 7px; font-size: 13.5px;
+    border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink);
+    font-family: var(--mono);
+  }
+  .field .uh { font-size: 10.5px; color: var(--muted); }
+
+  .undo-bar {
+    display: none; background: var(--blue-bg); border: 1px solid #96c7e8;
+    border-radius: 7px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px;
+    align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .undo-bar.show { display: flex; flex-wrap: wrap; }
+  .sug-list { display: flex; flex-direction: column; gap: 9px; margin-bottom: 14px; }
+  .sug-item {
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--surface-2);
+  }
+  .sug-item h4 { margin: 0 0 4px; font-size: 13.5px; }
+  .sug-item p { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
+
+  .table-wrap { width: 100%; overflow-x: auto; margin-bottom: 12px; }
+  table.size-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.size-tbl th, table.size-tbl td {
+    padding: 6px 6px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap;
+  }
+  table.size-tbl th:first-child, table.size-tbl td:first-child { text-align: left; }
+  table.size-tbl th:last-child, table.size-tbl td:last-child { text-align: left; }
+  table.size-tbl th { background: var(--surface-2); color: var(--muted); font-size: 11.5px; }
+  table.size-tbl tr.click-row { cursor: pointer; }
+  table.size-tbl tr.click-row:hover { background: #e6f3fb; }
+  table.size-tbl tr.cur-row { background: var(--blue-bg); font-weight: 700; }
+  .pill { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .pill.safe { background: var(--safe-bg); color: var(--safe); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.danger { background: var(--danger-bg); color: var(--danger); }
+
+  .btn-bar { display: flex; flex-wrap: wrap; gap: 7px; padding-top: 10px; border-top: 1px dashed var(--line); }
+  .btn {
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    border-radius: 6px; padding: 6px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface-2); }
+  .btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .btn.primary:hover:not(:disabled) { background: #0a466c; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .status-msg { font-size: 12px; color: var(--muted); margin-top: 7px; }
+
+  .boundary-list { margin: 6px 0 0 18px; padding: 0; font-size: 13px; color: var(--muted); line-height: 1.65; }
+  .boundary-list li { margin-bottom: 4px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+
+  @media (max-width: 900px) {
+    .work-grid { grid-template-columns: minmax(0, 1fr); }
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 14px 12px 36px; }
+    .hero h1 { font-size: 22px; }
+    .card { padding: 13px 12px; }
+    .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .kpi .kv { font-size: 15.5px; }
+    table.size-tbl { table-layout: fixed; font-size: 11px; }
+    table.size-tbl th, table.size-tbl td {
+      padding: 5px 2px; white-space: normal; word-break: break-word; line-height: 1.3;
+    }
+    table.size-tbl th:nth-child(1) { width: 32%; }
+    table.size-tbl th:nth-child(2) { width: 15%; }
+    table.size-tbl th:nth-child(3) { width: 17%; }
+    table.size-tbl th:nth-child(4) { width: 18%; }
+    table.size-tbl th:nth-child(5) { width: 18%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <h1>从水表到花洒</h1>
+      <p class="sub">楼下水表压力明明够，为什么开两个龙头花洒就软了？把爬升高度、前置/热水器压降、管径沿程摩阻和弯头阻力排成一条水头瀑布，一眼看清哪一段吃掉了你的水压。</p>
+    </div>
+    <span class="fict-pill">默认参数为虚构工程示例 · 20°C 清水定常管流估算</span>
+  </header>
+
+  <div class="presets" id="presetBar" aria-label="快捷虚构水路场景">
+    <span>试看水路：</span>
+  </div>
+
+  <div class="error-banner" id="errorBanner" role="alert">
+    <strong>输入越界或格式有误，已暂停核算：</strong>
+    <ul id="errorList"></ul>
+  </div>
+
+  <!-- Stage 1: Hydraulic Head Waterfall -->
+  <section class="card" aria-label="入户到花洒逐段水压阶梯瀑布图">
+    <div class="verdict-bar" id="verdictBar">
+      <span id="verdictTitle">计算中…</span>
+      <span class="bar-chip" id="barChip">—</span>
+    </div>
+
+    <div class="waterfall-wrap">
+      <svg id="wfSvg" viewBox="0 0 920 260" role="img" aria-label="从水表到花洒五段水压阶梯瀑布图"></svg>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kl">最大吃压瓶颈</div>
+        <div class="kv" id="kpiTop">—</div>
+        <div class="ks" id="kpiTopSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kl">管内实际流速</div>
+        <div class="kv" id="kpiVel">—</div>
+        <div class="ks" id="kpiVelSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kl">现有管路满压最大流量</div>
+        <div class="kv" id="kpiMaxFlow">—</div>
+        <div class="ks" id="kpiMaxFlowSub"></div>
+      </div>
+      <div class="kpi">
+        <div class="kl">达标所需增压扬程</div>
+        <div class="kv" id="kpiPump">—</div>
+        <div class="ks" id="kpiPumpSub"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Stage 2: Parameters + Suggestions & Pipe Size Table -->
+  <div class="work-grid">
+    <section class="card" aria-label="入户水路与管径参数">
+      <h2><span>水路与管径参数</span><span class="hint">改动即重算，自动保存在本机</span></h2>
+      <div class="form-grid">
+        <div class="field">
+          <label for="inpInlet">入户水表动压 (MPa)</label>
+          <input id="inpInlet" type="number" min="0.05" max="0.80" step="0.01">
+          <span class="uh">0.1 MPa = 1 bar ≈ 10.2m</span>
+        </div>
+        <div class="field">
+          <label for="inpFlow">同时总流量 (L/min)</label>
+          <input id="inpFlow" type="number" min="2" max="45" step="1">
+          <span class="uh">单花洒常 8–12 · 双开 16–20</span>
+        </div>
+        <div class="field">
+          <label for="inpId">主管实测内径 (mm)</label>
+          <input id="inpId" type="number" min="10" max="40" step="0.2">
+          <span class="uh">4分~13.2 · 6分~16.6 · 1寸~21.2</span>
+        </div>
+        <div class="field">
+          <label for="inpLen">等效管路总长 (m)</label>
+          <input id="inpLen" type="number" min="2" max="100" step="1">
+        </div>
+        <div class="field">
+          <label for="inpElev">爬升高度差 (m)</label>
+          <input id="inpElev" type="number" min="-10" max="40" step="0.5">
+          <span class="uh">屋顶水箱下供可填负值</span>
+        </div>
+        <div class="field">
+          <label for="inpFit">90°弯头/三通 (个)</label>
+          <input id="inpFit" type="number" min="0" max="40" step="1">
+          <span class="uh">每件等效局部阻力 K=0.9</span>
+        </div>
+        <div class="field">
+          <label for="inpDev">串联设备压降 (MPa)</label>
+          <input id="inpDev" type="number" min="0" max="0.30" step="0.01">
+          <span class="uh">前置+净水+燃气热水器</span>
+        </div>
+        <div class="field">
+          <label for="inpRough">管壁粗糙度 (mm)</label>
+          <input id="inpRough" type="number" min="0.001" max="1.0" step="0.005">
+          <span class="uh">PPR~0.015 · 旧镀锌~0.15</span>
+        </div>
+        <div class="field">
+          <label for="inpTarget">花洒舒适动压 (MPa)</label>
+          <input id="inpTarget" type="number" min="0.03" max="0.30" step="0.01">
+          <span class="uh">一般舒适线 0.10 MPa</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="改造建议、管径对照与导出">
+      <h2><span>怎么把花洒水压救回来？</span><span class="hint">点「试改」验证效果，可随时撤销</span></h2>
+      <div class="undo-bar" id="undoBar">
+        <span id="undoText">已试改水路参数</span>
+        <button class="btn" id="btnUndo" type="button">撤销上次试改</button>
+      </div>
+      <div class="sug-list" id="sugList"></div>
+
+      <h2 style="margin-top:4px;"><span>常见家装管径流速与残压对照</span><span class="hint">点行切换对应管径</span></h2>
+      <div class="table-wrap">
+        <table class="size-tbl">
+          <thead>
+            <tr>
+              <th>主管规格</th>
+              <th>流速</th>
+              <th>管+弯损</th>
+              <th>花洒残压</th>
+              <th>判定</th>
+            </tr>
+          </thead>
+          <tbody id="sizeBody"></tbody>
+        </table>
+      </div>
+
+      <div class="btn-bar">
+        <button class="btn" id="btnReset" type="button">恢复默认</button>
+        <button class="btn" id="btnImportJson" type="button">导入 JSON</button>
+        <input id="fileImport" type="file" accept=".json,application/json" class="sr-only">
+        <button class="btn" id="btnCsv" type="button">导出 CSV</button>
+        <button class="btn" id="btnMd" type="button">导出 Markdown</button>
+        <button class="btn" id="btnJson" type="button">导出 JSON</button>
+        <button class="btn primary" id="btnPng" type="button">下载水压瀑布卡 PNG</button>
+      </div>
+      <div class="status-msg" id="statusMsg"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-label="计算口径与边界声明">
+    <h2><span>计算口径与边界声明</span></h2>
+    <ul class="boundary-list">
+      <li><strong>核心水力公式</strong>：<code>流速 v = Q / (πD²/4)</code>；沿程摩阻按 Darcy–Weisbach 方程 <code>ΔP = f·(L/D)·(ρv²/2)</code> 计算（湍流摩擦因子采用 Swamee–Jain 显式逼近，层流 <code>Re&lt;2300</code> 用 <code>64/Re</code>）；弯头/三通局部阻力按每件等效 <code>K=0.9</code> 累加；爬升静压 <code>ΔP = ρgh</code>（每爬升 10 米约损 0.098 MPa）。</li>
+      <li><strong>为什么 4 分改 6 分效果这么猛？</strong> 同等流量下，沿程摩阻近似与管内径的 <strong>5 次方成反比</strong>（<code>ΔP ∝ 1/D⁵</code>）：内径从 13.2 mm 增至 16.6 mm（仅粗 26%），摩阻即可骤降约三分之二，管内流速与水流噪声也同步大幅回落。</li>
+      <li><strong>不适用范围</strong>：页面默认数值与四套水路场景均为虚构工程示例；按 20 °C 清水单支串联等效管路估算，不含复杂多支路并联环网迭代、瞬态水锤、老管结垢缩径实测或具体品牌增压泵/花洒特性曲线。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.AppCore = factory();
+  }
+}(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var RHO = 998.2;      // kg/m^3 (water at 20 C)
+  var G = 9.80665;      // m/s^2
+  var NU = 1.004e-6;    // m^2/s kinematic viscosity at 20 C
+  var K_ELBOW = 0.9;    // equivalent loss coefficient per 90-deg elbow/tee
+
+  var DEFAULT_INPUT = {
+    inletMpa: 0.22,
+    flowLpm: 18,
+    pipeIdMm: 13.2,
+    pipeLenM: 24,
+    roughMm: 0.015,
+    elevM: 2.5,
+    fittingsCount: 12,
+    deviceLossMpa: 0.06,
+    targetMpa: 0.10
+  };
+
+  var PRESETS = [
+    {
+      id: 'default_dn20',
+      label: '默认虚构示例（4分管13.2mm · 双点同时开18L/min）',
+      note: '虚构工程示例：入户 0.22 MPa 看似够用，但 4 分细管过 18 L/min 沿程摩阻直接吃掉一半以上水压',
+      input: JSON.parse(JSON.stringify(DEFAULT_INPUT))
+    },
+    {
+      id: 'dn25_remodel',
+      label: '全屋6分主管示例（内径16.6mm · 同流量对照）',
+      note: '虚构工程示例：同样 18 L/min 换 6 分 PPR 主管，流速降到 1.39 m/s，摩阻暴降三分之二',
+      input: {
+        inletMpa: 0.22, flowLpm: 18, pipeIdMm: 16.6, pipeLenM: 24,
+        roughMm: 0.015, elevM: 2.5, fittingsCount: 12, deviceLossMpa: 0.06, targetMpa: 0.10
+      }
+    },
+    {
+      id: 'old_top_floor',
+      label: '老小区顶楼示例（低静压0.14MPa · 老旧粗糙管）',
+      note: '虚构工程示例：老小区顶楼入户静压偏低且管壁粗糙，单开 10 L/min 花洒即需核算增压扬程',
+      input: {
+        inletMpa: 0.14, flowLpm: 10, pipeIdMm: 15.0, pipeLenM: 18,
+        roughMm: 0.15, elevM: 2.2, fittingsCount: 8, deviceLossMpa: 0.04, targetMpa: 0.10
+      }
+    },
+    {
+      id: 'duplex_high',
+      label: '复式二楼爬升示例（高差6m · 1寸主管21.2mm）',
+      note: '虚构工程示例：二楼花洒爬升 6 m 固定吃掉 0.059 MPa 静压，用 1 寸主管把动压损耗压到最低',
+      input: {
+        inletMpa: 0.26, flowLpm: 16, pipeIdMm: 21.2, pipeLenM: 28,
+        roughMm: 0.015, elevM: 6.0, fittingsCount: 10, deviceLossMpa: 0.05, targetMpa: 0.10
+      }
+    }
+  ];
+
+  function cloneInput(inp) {
+    return {
+      inletMpa: inp.inletMpa,
+      flowLpm: inp.flowLpm,
+      pipeIdMm: inp.pipeIdMm,
+      pipeLenM: inp.pipeLenM,
+      roughMm: inp.roughMm,
+      elevM: inp.elevM,
+      fittingsCount: inp.fittingsCount,
+      deviceLossMpa: inp.deviceLossMpa,
+      targetMpa: inp.targetMpa
+    };
+  }
+
+  function isNum(v) {
+    return typeof v === 'number' && Number.isFinite(v);
+  }
+
+  function validateInput(raw) {
+    if (!raw || typeof raw !== 'object') {
+      return { ok: false, errors: ['输入对象为空或格式不正确'] };
+    }
+    var errors = [];
+    var inletMpa = Number(raw.inletMpa);
+    if (!isNum(inletMpa) || inletMpa < 0.05 || inletMpa > 0.80) {
+      errors.push('入户水表动压须在 0.05 到 0.80 MPa 之间');
+    }
+    var flowLpm = Number(raw.flowLpm);
+    if (!isNum(flowLpm) || flowLpm < 2 || flowLpm > 45) {
+      errors.push('同时开启总流量须在 2 到 45 L/min 之间');
+    }
+    var pipeIdMm = Number(raw.pipeIdMm);
+    if (!isNum(pipeIdMm) || pipeIdMm < 10 || pipeIdMm > 40) {
+      errors.push('供水管实际内径须在 10 到 40 mm 之间');
+    }
+    var pipeLenM = Number(raw.pipeLenM);
+    if (!isNum(pipeLenM) || pipeLenM < 2 || pipeLenM > 100) {
+      errors.push('水表至花洒等效管长须在 2 到 100 m 之间');
+    }
+    var roughMm = Number(raw.roughMm);
+    if (!isNum(roughMm) || roughMm < 0.001 || roughMm > 1.0) {
+      errors.push('管壁粗糙度须在 0.001 到 1.0 mm 之间');
+    }
+    var elevM = Number(raw.elevM);
+    if (!isNum(elevM) || elevM < -10 || elevM > 40) {
+      errors.push('水表到花洒爬升高度须在 -10 到 40 m 之间');
+    }
+    var fittingsCount = Number(raw.fittingsCount);
+    if (!isNum(fittingsCount) || !Number.isInteger(fittingsCount) || fittingsCount < 0 || fittingsCount > 40) {
+      errors.push('90°弯头/三通等效数量须为 0 到 40 的整数');
+    }
+    var deviceLossMpa = Number(raw.deviceLossMpa);
+    if (!isNum(deviceLossMpa) || deviceLossMpa < 0 || deviceLossMpa > 0.30) {
+      errors.push('串联净水/热水器等设备总压降须在 0 到 0.30 MPa 之间');
+    }
+    var targetMpa = Number(raw.targetMpa);
+    if (!isNum(targetMpa) || targetMpa < 0.03 || targetMpa > 0.30) {
+      errors.push('花洒目标工作动压须在 0.03 到 0.30 MPa 之间');
+    }
+
+    if (errors.length > 0) {
+      return { ok: false, errors: errors };
+    }
+    return {
+      ok: true,
+      errors: [],
+      input: {
+        inletMpa: inletMpa,
+        flowLpm: flowLpm,
+        pipeIdMm: pipeIdMm,
+        pipeLenM: pipeLenM,
+        roughMm: roughMm,
+        elevM: elevM,
+        fittingsCount: fittingsCount,
+        deviceLossMpa: deviceLossMpa,
+        targetMpa: targetMpa
+      }
+    };
+  }
+
+  function frictionFactor(re, relRough) {
+    if (re < 2300) {
+      return 64 / Math.max(1, re);
+    }
+    var term = relRough / 3.7 + 5.74 / Math.pow(re, 0.9);
+    var denom = Math.log10(term);
+    return 0.25 / (denom * denom);
+  }
+
+  function mpaToMeters(mpa) {
+    return (mpa * 1e6) / (RHO * G);
+  }
+
+  function evaluatePipe(inp, overrides) {
+    var inlet = (overrides && overrides.inletMpa != null) ? overrides.inletMpa : inp.inletMpa;
+    var flow = (overrides && overrides.flowLpm != null) ? overrides.flowLpm : inp.flowLpm;
+    var idMm = (overrides && overrides.pipeIdMm != null) ? overrides.pipeIdMm : inp.pipeIdMm;
+    var lenM = (overrides && overrides.pipeLenM != null) ? overrides.pipeLenM : inp.pipeLenM;
+    var rough = (overrides && overrides.roughMm != null) ? overrides.roughMm : inp.roughMm;
+    var elev = (overrides && overrides.elevM != null) ? overrides.elevM : inp.elevM;
+    var fit = (overrides && overrides.fittingsCount != null) ? overrides.fittingsCount : inp.fittingsCount;
+    var devLoss = (overrides && overrides.deviceLossMpa != null) ? overrides.deviceLossMpa : inp.deviceLossMpa;
+    var target = inp.targetMpa;
+
+    var D = idMm / 1000;
+    var Q = flow / 60000; // m^3/s
+    var area = Math.PI * D * D / 4;
+    var vel = Q / area;
+    var re = (vel * D) / NU;
+    var relRough = (rough / 1000) / D;
+    var f = frictionFactor(re, relRough);
+    var dynHeadPa = 0.5 * RHO * vel * vel;
+
+    var lossElevMpa = (RHO * G * elev) / 1e6;
+    var lossDevMpa = devLoss;
+    var lossMajorMpa = (f * (lenM / D) * dynHeadPa) / 1e6;
+    var lossMinorMpa = (fit * K_ELBOW * dynHeadPa) / 1e6;
+    var totalLossMpa = lossElevMpa + lossDevMpa + lossMajorMpa + lossMinorMpa;
+    var residualMpa = inlet - totalLossMpa;
+
+    var deficitMpa = Math.max(0, target - residualMpa);
+    var pumpHeadM = mpaToMeters(deficitMpa);
+    var highVelWarn = vel > 2.0;
+
+    // Identify biggest positive loss component
+    var comps = [
+      { key: 'elev', name: '爬升静压损', mpa: lossElevMpa },
+      { key: 'dev', name: '滤芯/热水器设备压降', mpa: lossDevMpa },
+      { key: 'major', name: '管道沿程摩阻', mpa: lossMajorMpa },
+      { key: 'minor', name: '弯头/三通局部阻力', mpa: lossMinorMpa }
+    ];
+    var topComp = comps[0];
+    for (var i = 1; i < comps.length; i++) {
+      if (comps[i].mpa > topComp.mpa) topComp = comps[i];
+    }
+
+    // Solve max flow that maintains residualMpa >= target via binary search on [0.5, 45]
+    var lo = 0.5, hi = 45;
+    var maxFlowOk = 0;
+    if (inlet - lossElevMpa - lossDevMpa >= target) {
+      for (var iter = 0; iter < 30; iter++) {
+        var mid = 0.5 * (lo + hi);
+        var qm = mid / 60000;
+        var vm = qm / area;
+        var rem = (vm * D) / NU;
+        var fm = frictionFactor(rem, relRough);
+        var dyn = 0.5 * RHO * vm * vm;
+        var resM = inlet - lossElevMpa - lossDevMpa - (fm * (lenM / D) * dyn + fit * K_ELBOW * dyn) / 1e6;
+        if (resM >= target) {
+          maxFlowOk = mid;
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+    }
+
+    var status;
+    var tone;
+    var verdictTitle;
+    if (residualMpa <= 0) {
+      status = 'starved';
+      tone = 'danger';
+      verdictTitle = '压降超过入户压力：无法维持 ' + flow + ' L/min（差 ' + deficitMpa.toFixed(3) + ' MPa 达舒适线）';
+    } else if (residualMpa < target - 1e-6) {
+      status = 'weak';
+      tone = 'warn';
+      verdictTitle = '花洒水压偏软：剩余 ' + residualMpa.toFixed(3) + ' MPa（低于 ' + target.toFixed(2) + ' MPa，缺 ' + deficitMpa.toFixed(3) + ' MPa）';
+    } else if (highVelWarn) {
+      status = 'noisy';
+      tone = 'warn';
+      verdictTitle = '水压达标（余 ' + residualMpa.toFixed(3) + ' MPa），但管内流速 ' + vel.toFixed(2) + ' m/s 偏高易出啸叫';
+    } else {
+      status = 'ok';
+      tone = 'safe';
+      verdictTitle = '花洒水压充沛：剩余 ' + residualMpa.toFixed(3) + ' MPa（' + (residualMpa * 10).toFixed(2) + ' bar），流速 ' + vel.toFixed(2) + ' m/s 平稳';
+    }
+
+    // Waterfall nodes (cumulative remaining MPa at each stage)
+    var s0 = inlet;
+    var s1 = s0 - lossElevMpa;
+    var s2 = s1 - lossDevMpa;
+    var s3 = s2 - lossMajorMpa;
+    var s4 = s3 - lossMinorMpa;
+
+    return {
+      inletMpa: inlet,
+      flowLpm: flow,
+      pipeIdMm: idMm,
+      velocityMs: vel,
+      reynolds: re,
+      frictionF: f,
+      lossElevMpa: lossElevMpa,
+      lossDevMpa: lossDevMpa,
+      lossMajorMpa: lossMajorMpa,
+      lossMinorMpa: lossMinorMpa,
+      totalLossMpa: totalLossMpa,
+      residualMpa: residualMpa,
+      deficitMpa: deficitMpa,
+      pumpHeadM: pumpHeadM,
+      highVelWarn: highVelWarn,
+      topBottleneck: topComp,
+      maxFlowOkLpm: maxFlowOk,
+      stages: [
+        { label: '入户水表', val: s0, delta: 0 },
+        { label: '扣爬升高差', val: s1, delta: -lossElevMpa },
+        { label: '过净水/热水器', val: s2, delta: -lossDevMpa },
+        { label: '过直管摩阻', val: s3, delta: -lossMajorMpa },
+        { label: '过弯头→花洒', val: s4, delta: -lossMinorMpa }
+      ],
+      status: status,
+      tone: tone,
+      verdictTitle: verdictTitle
+    };
+  }
+
+  function buildSuggestions(inp, cur) {
+    var list = [];
+    // 1. Upgrade pipe ID to 6-fen (16.6mm) or 1-inch (21.2mm)
+    if (cur.status !== 'ok' && inp.pipeIdMm < 16.4) {
+      var up16 = evaluatePipe(inp, { pipeIdMm: 16.6 });
+      var r16Txt = up16.residualMpa > 0 ? ('剩余水压升至 ' + up16.residualMpa.toFixed(3) + ' MPa') : ('沿程摩阻暴降至 ' + up16.lossMajorMpa.toFixed(3) + ' MPa');
+      list.push({
+        id: 'upgrade_dn25',
+        title: '主管换 6 分 PPR（内径 16.6 mm）：' + r16Txt,
+        summary: '流速从 ' + cur.velocityMs.toFixed(2) + ' 降至 ' + up16.velocityMs.toFixed(2) + ' m/s，沿程摩阻从 ' + cur.lossMajorMpa.toFixed(3) + ' 降至 ' + up16.lossMajorMpa.toFixed(3) + ' MPa。',
+        patch: { pipeIdMm: 16.6 }
+      });
+    }
+    if (cur.status !== 'ok' && inp.pipeIdMm < 20.8) {
+      var up21 = evaluatePipe(inp, { pipeIdMm: 21.2 });
+      var r21Txt = up21.residualMpa > 0 ? ('剩余水压升至 ' + up21.residualMpa.toFixed(3) + ' MPa') : ('沿程摩阻降至 ' + up21.lossMajorMpa.toFixed(3) + ' MPa');
+      list.push({
+        id: 'upgrade_dn32',
+        title: '主管换 1 寸 PPR（内径 21.2 mm）：' + r21Txt,
+        summary: '大管径大幅释放沿程与弯头动压损（合计仅 ' + (up21.lossMajorMpa + up21.lossMinorMpa).toFixed(3) + ' MPa），流速降至 ' + up21.velocityMs.toFixed(2) + ' m/s。',
+        patch: { pipeIdMm: 21.2 }
+      });
+    }
+    // 2. Reduce simultaneous flow to maxFlowOkLpm if >= 6 L/min
+    if ((cur.status === 'starved' || cur.status === 'weak') && cur.maxFlowOkLpm >= 6 && cur.maxFlowOkLpm < inp.flowLpm - 1) {
+      var safeFlow = Math.floor(cur.maxFlowOkLpm);
+      var afterFlow = evaluatePipe(inp, { flowLpm: safeFlow });
+      list.push({
+        id: 'limit_flow',
+        title: '不改管路：错峰用水把同时流量压到 ' + safeFlow + ' L/min',
+        summary: '洗澡时不与厨房/洗衣机同开，流速降为 ' + afterFlow.velocityMs.toFixed(2) + ' m/s，花洒剩余动压回到 ' + afterFlow.residualMpa.toFixed(3) + ' MPa。',
+        patch: { flowLpm: safeFlow }
+      });
+    }
+    // 3. Add booster pump only if achievable within normal household inlet limit (<= 0.80 MPa)
+    if (cur.deficitMpa > 0.005) {
+      var boostMpa = Math.ceil((cur.deficitMpa + 0.01) * 100) / 100;
+      var newInlet = Math.round((inp.inletMpa + boostMpa) * 100) / 100;
+      if (newInlet <= 0.80 && newInlet > inp.inletMpa) {
+        var afterPump = evaluatePipe(inp, { inletMpa: newInlet });
+        list.push({
+          id: 'add_booster',
+          title: '入户加增压泵（增压 +' + boostMpa.toFixed(2) + ' MPa / 约 ' + Math.ceil(mpaToMeters(boostMpa)) + ' 米扬程）',
+          summary: '把表后动压提到 ' + newInlet.toFixed(2) + ' MPa 后，花洒末端可达 ' + afterPump.residualMpa.toFixed(3) + ' MPa' + (afterPump.highVelWarn ? '（注意细管流速仍偏高）' : '') + '。',
+          patch: { inletMpa: newInlet }
+        });
+      }
+    }
+    return list;
+  }
+
+  function analyze(rawInput) {
+    var val = validateInput(rawInput);
+    if (!val.ok) {
+      return { ok: false, errors: val.errors };
+    }
+    var inp = val.input;
+    var cur = evaluatePipe(inp);
+
+    var pipeSizes = [
+      { label: '4 分 PPR (DN20 · 13.2mm)', idMm: 13.2 },
+      { label: '细 6 分/旧管 (15.0mm)', idMm: 15.0 },
+      { label: '6 分 PPR (DN25 · 16.6mm)', idMm: 16.6 },
+      { label: '1 寸 PPR (DN32 · 21.2mm)', idMm: 21.2 },
+      { label: '1.2 寸主管 (DN40 · 26.6mm)', idMm: 26.6 }
+    ];
+    var sizeTable = pipeSizes.map(function (s) {
+      var r = evaluatePipe(inp, { pipeIdMm: s.idMm });
+      return {
+        label: s.label,
+        idMm: s.idMm,
+        velocityMs: r.velocityMs,
+        pipeLossMpa: r.lossMajorMpa + r.lossMinorMpa,
+        residualMpa: r.residualMpa,
+        status: r.status,
+        tone: r.tone
+      };
+    });
+
+    var suggestions = buildSuggestions(inp, cur);
+
+    return {
+      ok: true,
+      input: inp,
+      current: cur,
+      sizeTable: sizeTable,
+      suggestions: suggestions
+    };
+  }
+
+  return {
+    DEFAULT_INPUT: DEFAULT_INPUT,
+    PRESETS: PRESETS,
+    cloneInput: cloneInput,
+    frictionFactor: frictionFactor,
+    mpaToMeters: mpaToMeters,
+    validateInput: validateInput,
+    evaluatePipe: evaluatePipe,
+    analyze: analyze
+  };
+}));
+
+</script>
+<script>
+(function () {
+  'use strict';
+
+  var Core = window.AppCore;
+  var STORAGE_KEY = 'meter_to_shower_v1_state';
+
+  var state = Core.cloneInput(Core.DEFAULT_INPUT);
+  var lastUndoSnapshot = null;
+  var lastUndoLabel = '';
+  var lastResult = null;
+
+  var els = {
+    presetBar: document.getElementById('presetBar'),
+    errorBanner: document.getElementById('errorBanner'),
+    errorList: document.getElementById('errorList'),
+    verdictBar: document.getElementById('verdictBar'),
+    verdictTitle: document.getElementById('verdictTitle'),
+    barChip: document.getElementById('barChip'),
+    wfSvg: document.getElementById('wfSvg'),
+    kpiTop: document.getElementById('kpiTop'),
+    kpiTopSub: document.getElementById('kpiTopSub'),
+    kpiVel: document.getElementById('kpiVel'),
+    kpiVelSub: document.getElementById('kpiVelSub'),
+    kpiMaxFlow: document.getElementById('kpiMaxFlow'),
+    kpiMaxFlowSub: document.getElementById('kpiMaxFlowSub'),
+    kpiPump: document.getElementById('kpiPump'),
+    kpiPumpSub: document.getElementById('kpiPumpSub'),
+    inpInlet: document.getElementById('inpInlet'),
+    inpFlow: document.getElementById('inpFlow'),
+    inpId: document.getElementById('inpId'),
+    inpLen: document.getElementById('inpLen'),
+    inpElev: document.getElementById('inpElev'),
+    inpFit: document.getElementById('inpFit'),
+    inpDev: document.getElementById('inpDev'),
+    inpRough: document.getElementById('inpRough'),
+    inpTarget: document.getElementById('inpTarget'),
+    undoBar: document.getElementById('undoBar'),
+    undoText: document.getElementById('undoText'),
+    btnUndo: document.getElementById('btnUndo'),
+    sugList: document.getElementById('sugList'),
+    sizeBody: document.getElementById('sizeBody'),
+    btnReset: document.getElementById('btnReset'),
+    btnImportJson: document.getElementById('btnImportJson'),
+    fileImport: document.getElementById('fileImport'),
+    btnCsv: document.getElementById('btnCsv'),
+    btnMd: document.getElementById('btnMd'),
+    btnJson: document.getElementById('btnJson'),
+    btnPng: document.getElementById('btnPng'),
+    statusMsg: document.getElementById('statusMsg')
+  };
+
+  function setStatus(m) { els.statusMsg.textContent = m; }
+  function fmt(n, d) { return (typeof n === 'number' && Number.isFinite(n)) ? n.toFixed(d) : '—'; }
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function saveLocal() {
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function loadLocal() {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      var parsed = JSON.parse(raw);
+      var chk = Core.validateInput(parsed);
+      if (chk.ok) { state = Core.cloneInput(chk.input); return true; }
+    } catch (e) {}
+    return false;
+  }
+
+  function syncInputs() {
+    els.inpInlet.value = String(state.inletMpa);
+    els.inpFlow.value = String(state.flowLpm);
+    els.inpId.value = String(state.pipeIdMm);
+    els.inpLen.value = String(state.pipeLenM);
+    els.inpElev.value = String(state.elevM);
+    els.inpFit.value = String(state.fittingsCount);
+    els.inpDev.value = String(state.deviceLossMpa);
+    els.inpRough.value = String(state.roughMm);
+    els.inpTarget.value = String(state.targetMpa);
+  }
+
+  function readRawInputs() {
+    function p(el) { var s = String(el.value).trim(); return s === '' ? NaN : Number(s); }
+    return {
+      inletMpa: p(els.inpInlet),
+      flowLpm: p(els.inpFlow),
+      pipeIdMm: p(els.inpId),
+      pipeLenM: p(els.inpLen),
+      elevM: p(els.inpElev),
+      fittingsCount: p(els.inpFit),
+      deviceLossMpa: p(els.inpDev),
+      roughMm: p(els.inpRough),
+      targetMpa: p(els.inpTarget)
+    };
+  }
+
+  function setExportsEnabled(on) {
+    els.btnCsv.disabled = !on;
+    els.btnMd.disabled = !on;
+    els.btnJson.disabled = !on;
+    els.btnPng.disabled = !on;
+  }
+
+  function renderWaterfallSvg(res) {
+    var W = 920, H = 260;
+    var parts = ['<rect x="0" y="0" width="920" height="260" fill="#f8fbfd"/>'];
+    if (!res || !res.ok) {
+      parts.push('<text x="460" y="135" text-anchor="middle" fill="#b4232c" font-size="14">参数无效，无法绘制水压阶梯瀑布图</text>');
+      els.wfSvg.innerHTML = parts.join('');
+      return;
+    }
+
+    var inp = res.input;
+    var c = res.current;
+    var vals = c.stages.map(function (s) { return s.val; });
+    var maxP = Math.max(inp.inletMpa, inp.targetMpa, Math.max.apply(null, vals)) * 1.18;
+    var minP = Math.min(0, Math.min.apply(null, vals) * 1.15);
+    var pL = 62, pR = 890, pT = 32, pB = 206;
+
+    function sy(v) { return pT + ((maxP - v) / (maxP - minP)) * (pB - pT); }
+
+    // Zero baseline
+    var yZero = sy(0);
+    parts.push('<line x1="' + pL + '" y1="' + yZero.toFixed(1) + '" x2="' + pR + '" y2="' + yZero.toFixed(1) + '" stroke="#94a3b8" stroke-width="1.5"/>');
+    parts.push('<text x="' + (pL - 8) + '" y="' + (yZero + 4).toFixed(1) + '" text-anchor="end" fill="#4b657a" font-size="11" font-family="monospace">0.00</text>');
+
+    // Target line (legend placed in top-right header so it never collides with bars)
+    var yTgt = sy(inp.targetMpa);
+    parts.push('<line x1="' + pL + '" y1="' + yTgt.toFixed(1) + '" x2="' + pR + '" y2="' + yTgt.toFixed(1) + '" stroke="#147a4c" stroke-width="1.6" stroke-dasharray="6,4"/>');
+    parts.push('<line x1="' + (pR - 178) + '" y1="15" x2="' + (pR - 150) + '" y2="15" stroke="#147a4c" stroke-width="2" stroke-dasharray="5,3"/>');
+    parts.push('<text x="' + (pR - 4) + '" y="19" text-anchor="end" fill="#147a4c" font-size="11.5" font-weight="700" font-family="monospace">花洒舒适线 ' + fmt(inp.targetMpa, 2) + ' MPa</text>');
+
+    // Top axis label
+    parts.push('<text x="' + (pL - 8) + '" y="' + (pT + 6) + '" text-anchor="end" fill="#4b657a" font-size="11" font-family="monospace">' + fmt(maxP, 2) + '</text>');
+    parts.push('<text x="14" y="20" fill="#4b657a" font-size="11" font-weight="700">MPa</text>');
+
+    // 6 bars: Inlet, 4 loss/gain steps, Residual
+    var bars = [
+      { label: '① 入户水表', top: c.inletMpa, bot: 0, fill: '#0e5a8a', txt: fmt(c.inletMpa, 3) },
+      { label: '② 爬升高差', top: Math.max(c.stages[0].val, c.stages[1].val), bot: Math.min(c.stages[0].val, c.stages[1].val), fill: c.lossElevMpa > 0 ? '#d97706' : '#147a4c', txt: (c.lossElevMpa >= 0 ? '−' : '+') + fmt(Math.abs(c.lossElevMpa), 3) },
+      { label: '③ 滤芯/热水器', top: c.stages[1].val, bot: c.stages[2].val, fill: '#ea580c', txt: '−' + fmt(c.lossDevMpa, 3) },
+      { label: '④ 管路沿程摩阻', top: c.stages[2].val, bot: c.stages[3].val, fill: '#dc2626', txt: '−' + fmt(c.lossMajorMpa, 3) },
+      { label: '⑤ 弯头局部阻力', top: c.stages[3].val, bot: c.stages[4].val, fill: '#e11d48', txt: '−' + fmt(c.lossMinorMpa, 3) },
+      { label: '⑥ 花洒剩余动压', top: Math.max(0, c.residualMpa), bot: Math.min(0, c.residualMpa), fill: c.tone === 'safe' ? '#147a4c' : (c.tone === 'warn' ? '#d97706' : '#b4232c'), txt: fmt(c.residualMpa, 3) }
+    ];
+
+    var slotW = (pR - pL) / bars.length;
+    var barW = Math.min(86, slotW * 0.58);
+
+    bars.forEach(function (b, idx) {
+      var cx = pL + slotW * (idx + 0.5);
+      var bx = cx - barW / 2;
+      var y1 = sy(b.top);
+      var y2 = sy(b.bot);
+      var h = Math.max(3, Math.abs(y2 - y1));
+      var yTop = Math.min(y1, y2);
+
+      // Connector dashed line from previous stage end
+      if (idx > 0 && idx < 5) {
+        var prevEndY = sy(c.stages[idx - 1].val);
+        var prevCx = pL + slotW * (idx - 0.5);
+        parts.push('<line x1="' + (prevCx + barW / 2).toFixed(1) + '" y1="' + prevEndY.toFixed(1) + '" x2="' + bx.toFixed(1) + '" y2="' + prevEndY.toFixed(1) + '" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,3"/>');
+      }
+      if (idx === 5) {
+        var endY = sy(c.residualMpa);
+        var p4Cx = pL + slotW * 4.5;
+        parts.push('<line x1="' + (p4Cx + barW / 2).toFixed(1) + '" y1="' + endY.toFixed(1) + '" x2="' + bx.toFixed(1) + '" y2="' + endY.toFixed(1) + '" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,3"/>');
+      }
+
+      parts.push('<rect x="' + bx.toFixed(1) + '" y="' + yTop.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="' + b.fill + '" rx="4"/>');
+      parts.push('<text x="' + cx.toFixed(1) + '" y="' + Math.max(16, yTop - 6).toFixed(1) + '" text-anchor="middle" fill="#122636" font-size="12" font-weight="800" font-family="monospace">' + b.txt + '</text>');
+      parts.push('<text x="' + cx.toFixed(1) + '" y="' + (pB + 22) + '" text-anchor="middle" fill="#4b657a" font-size="12" font-weight="600">' + b.label + '</text>');
+    });
+
+    parts.push('<text x="460" y="250" text-anchor="middle" fill="#4b657a" font-size="11.5">总压降 ' + fmt(c.totalLossMpa, 3) + ' MPa（约 ' + fmt(Core.mpaToMeters(c.totalLossMpa), 1) + ' 米水柱） · 雷诺数 Re=' + Math.round(c.reynolds) + ' · 摩擦因子 f=' + fmt(c.frictionF, 4) + '</text>');
+    els.wfSvg.innerHTML = parts.join('');
+  }
+
+  function renderError(errors) {
+    lastResult = null;
+    els.errorBanner.classList.add('show');
+    els.errorList.innerHTML = errors.map(function (e) { return '<li>' + escHtml(e) + '</li>'; }).join('');
+    els.verdictBar.className = 'verdict-bar danger';
+    els.verdictTitle.textContent = '参数无效，已暂停核算';
+    els.barChip.textContent = '—';
+    renderWaterfallSvg(null);
+    els.kpiTop.textContent = '—'; els.kpiTopSub.textContent = '';
+    els.kpiVel.textContent = '—'; els.kpiVelSub.textContent = '';
+    els.kpiMaxFlow.textContent = '—'; els.kpiMaxFlowSub.textContent = '';
+    els.kpiPump.textContent = '—'; els.kpiPumpSub.textContent = '';
+    els.sugList.innerHTML = '<div class="sug-item"><p>请修正输入参数后查看改造建议。</p></div>';
+    els.sizeBody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);">参数无效，管径表已清空</td></tr>';
+    setExportsEnabled(false);
+  }
+
+  function renderResult(res) {
+    lastResult = res;
+    var inp = res.input;
+    var c = res.current;
+    els.errorBanner.classList.remove('show');
+    els.errorList.innerHTML = '';
+    setExportsEnabled(true);
+
+    els.verdictBar.className = 'verdict-bar ' + c.tone;
+    els.verdictTitle.textContent = c.verdictTitle;
+    els.barChip.textContent = '残压 ' + fmt(c.residualMpa, 3) + ' MPa (' + fmt(c.residualMpa * 10, 2) + ' bar)';
+
+    renderWaterfallSvg(res);
+
+    els.kpiTop.textContent = c.topBottleneck.name;
+    var pct = c.totalLossMpa > 1e-6 ? (c.topBottleneck.mpa / c.totalLossMpa * 100) : 0;
+    els.kpiTopSub.textContent = '吃掉 ' + fmt(c.topBottleneck.mpa, 3) + ' MPa（占总损 ' + fmt(pct, 0) + '%）';
+
+    els.kpiVel.textContent = fmt(c.velocityMs, 2) + ' m/s';
+    els.kpiVelSub.textContent = c.highVelWarn ? '高于 2.0 m/s 易出水流噪声' : '在 2.0 m/s 静音经济流速内';
+
+    els.kpiMaxFlow.textContent = c.maxFlowOkLpm > 0 ? (fmt(c.maxFlowOkLpm, 1) + ' L/min') : '无法达标';
+    els.kpiMaxFlowSub.textContent = c.maxFlowOkLpm > 0 ? ('维持 ≥' + fmt(inp.targetMpa, 2) + ' MPa 动压上限') : '静压+设备损已超入户压力';
+
+    els.kpiPump.textContent = c.deficitMpa > 0 ? (fmt(c.pumpHeadM, 1) + ' 米') : '无需增压';
+    els.kpiPumpSub.textContent = c.deficitMpa > 0 ? ('最低补压 ' + fmt(c.deficitMpa, 3) + ' MPa') : '靠自然水压即可满足目标';
+
+    if (!res.suggestions || res.suggestions.length === 0) {
+      els.sugList.innerHTML = '<div class="sug-item"><h4>当前管路水压充沛且流速平稳</h4><p>可点击下方不同管径对比余量，或调高同时用水流量模拟厨卫齐开。</p></div>';
+    } else {
+      els.sugList.innerHTML = res.suggestions.map(function (s, idx) {
+        return '<div class="sug-item"><h4>' + escHtml(s.title) + '</h4><p>' + escHtml(s.summary) + '</p>' +
+          '<button type="button" class="btn primary" data-sug-idx="' + idx + '">试改验证</button></div>';
+      }).join('');
+    }
+
+    els.sizeBody.innerHTML = res.sizeTable.map(function (r) {
+      var isCur = Math.abs(r.idMm - inp.pipeIdMm) < 0.25;
+      var stText = r.status === 'ok' ? '充沛平稳' : (r.status === 'noisy' ? '够压偏吵' : (r.status === 'weak' ? '水压偏软' : '严重缺压'));
+      return '<tr class="click-row' + (isCur ? ' cur-row' : '') + '" data-idmm="' + r.idMm + '">' +
+        '<td>' + escHtml(r.label) + '</td>' +
+        '<td>' + fmt(r.velocityMs, 2) + '</td>' +
+        '<td>' + fmt(r.pipeLossMpa, 3) + '</td>' +
+        '<td>' + fmt(r.residualMpa, 3) + '</td>' +
+        '<td><span class="pill ' + r.tone + '">' + stText + '</span></td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function recompute(persist) {
+    var raw = readRawInputs();
+    var res = Core.analyze(raw);
+    if (!res.ok) { renderError(res.errors); return; }
+    state = Core.cloneInput(res.input);
+    if (persist !== false) saveLocal();
+    renderResult(res);
+  }
+
+  function triggerDownload(blob, filename) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+  }
+  function csvSafe(v) {
+    var s = String(v == null ? '' : v);
+    if (/^[=+@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function exportCsv() {
+    if (!lastResult || !lastResult.ok) return;
+    var lines = [['主管规格', '内径(mm)', '流速(m/s)', '管路+弯头压降(MPa)', '花洒残压(MPa)', '判定'].map(csvSafe).join(',')];
+    lastResult.sizeTable.forEach(function (r) {
+      lines.push([r.label, r.idMm, r.velocityMs.toFixed(2), r.pipeLossMpa.toFixed(4), r.residualMpa.toFixed(4), r.status].map(csvSafe).join(','));
+    });
+    triggerDownload(new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }), 'meter-to-shower-sizes.csv');
+    setStatus('已导出 CSV（家装管径流速与残压对照表）。');
+  }
+
+  function exportMd() {
+    if (!lastResult || !lastResult.ok) return;
+    var inp = lastResult.input;
+    var c = lastResult.current;
+    var md = [
+      '# 从水表到花洒 — 入户水压阶梯损与管径摩阻报告',
+      '',
+      '> 提示：默认参数为虚构工程示例，按 20°C 清水单支串联定常管流估算，不含多支路并联环网或结垢实测。',
+      '',
+      '## 当前水路核算',
+      '- 参数：入户 ' + inp.inletMpa + ' MPa · 流量 ' + inp.flowLpm + ' L/min · 内径 ' + inp.pipeIdMm + ' mm · 管长 ' + inp.pipeLenM + ' m · 爬升 ' + inp.elevM + ' m · 弯头 ' + inp.fittingsCount + ' 个 · 设备压降 ' + inp.deviceLossMpa + ' MPa',
+      '- 四段损耗：爬升高差 ' + fmt(c.lossElevMpa, 3) + ' MPa · 滤芯/热水器 ' + fmt(c.lossDevMpa, 3) + ' MPa · 沿程摩阻 ' + fmt(c.lossMajorMpa, 3) + ' MPa · 弯头局部 ' + fmt(c.lossMinorMpa, 3) + ' MPa（总损 ' + fmt(c.totalLossMpa, 3) + ' MPa）',
+      '- **结论**：' + c.verdictTitle,
+      '- 最大瓶颈：' + c.topBottleneck.name + ' · 流速 ' + fmt(c.velocityMs, 2) + ' m/s · 达标所需扬程 ' + (c.deficitMpa > 0 ? fmt(c.pumpHeadM, 1) + ' m' : '无需增压'),
+      '',
+      '## 常见管径对照',
+      '| 主管规格 | 流速 (m/s) | 管+弯损 (MPa) | 花洒残压 (MPa) | 状态 |',
+      '|---|---|---|---|---|'
+    ];
+    lastResult.sizeTable.forEach(function (r) {
+      md.push('| ' + r.label + ' | ' + fmt(r.velocityMs, 2) + ' | ' + fmt(r.pipeLossMpa, 3) + ' | ' + fmt(r.residualMpa, 3) + ' | ' + r.status + ' |');
+    });
+    triggerDownload(new Blob([md.join('\n')], { type: 'text/markdown;charset=utf-8' }), 'meter-to-shower-report.md');
+    setStatus('已导出 Markdown 水压报告。');
+  }
+
+  function exportJson() {
+    if (!lastResult || !lastResult.ok) return;
+    var c = lastResult.current;
+    var payload = {
+      app: 'meter-to-shower',
+      version: '1.0.0',
+      exportedAt: new Date().toISOString(),
+      input: lastResult.input,
+      summary: {
+        velocityMs: Number(c.velocityMs.toFixed(3)),
+        lossMajorMpa: Number(c.lossMajorMpa.toFixed(4)),
+        totalLossMpa: Number(c.totalLossMpa.toFixed(4)),
+        residualMpa: Number(c.residualMpa.toFixed(4)),
+        pumpHeadM: Number(c.pumpHeadM.toFixed(2)),
+        status: c.status
+      }
+    };
+    triggerDownload(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }), 'meter-to-shower-backup.json');
+    setStatus('已导出 JSON 备份。');
+  }
+
+  function wrapText(ctx, text, maxW) {
+    var lines = [], cur = '';
+    for (var i = 0; i < text.length; i++) {
+      var t = cur + text[i];
+      if (ctx.measureText(t).width > maxW && cur.length > 0) { lines.push(cur); cur = text[i]; } else { cur = t; }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function exportPng() {
+    if (!lastResult || !lastResult.ok) return;
+    var inp = lastResult.input;
+    var c = lastResult.current;
+    var W = 1080, H = 1350;
+    var canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    var ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#f1f6f9';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.fillStyle = '#0e5a8a';
+    ctx.fillRect(0, 0, W, 224);
+    ctx.fillStyle = '#bae6fd';
+    ctx.font = 'bold 24px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('住宅给水管路水压阶梯损与管径摩阻体检卡', 64, 72);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 54px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('从水表到花洒', 64, 144);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.font = '22px monospace';
+    ctx.fillText('入户 ' + inp.inletMpa + ' MPa | 流量 ' + inp.flowLpm + ' L/min | 内径 ' + inp.pipeIdMm + ' mm | 管长 ' + inp.pipeLenM + ' m', 64, 192);
+
+    var vBg = c.tone === 'danger' ? '#fde8ea' : (c.tone === 'warn' ? '#fef3dc' : '#dff6eb');
+    var vInk = c.tone === 'danger' ? '#b4232c' : (c.tone === 'warn' ? '#a65b0a' : '#147a4c');
+    ctx.fillStyle = vBg;
+    ctx.fillRect(64, 254, W - 128, 92);
+    ctx.fillStyle = vInk;
+    ctx.font = 'bold 26px -apple-system, "PingFang SC", sans-serif';
+    wrapText(ctx, c.verdictTitle, W - 176).slice(0, 2).forEach(function (ln, idx) {
+      ctx.fillText(ln, 88, 294 + idx * 34);
+    });
+
+    // 4 loss breakdown cards
+    var lossCards = [
+      { l: '① 爬升高差静压损 (' + inp.elevM + ' m)', v: fmt(c.lossElevMpa, 3) + ' MPa', s: '每 10m 爬升约损 0.098 MPa' },
+      { l: '② 滤芯/热水器设备压降', v: fmt(c.lossDevMpa, 3) + ' MPa', s: '串联水路固定压降' },
+      { l: '③ 管道沿程摩阻 (Darcy-Weisbach)', v: fmt(c.lossMajorMpa, 3) + ' MPa', s: '流速 ' + fmt(c.velocityMs, 2) + ' m/s · f=' + fmt(c.frictionF, 4) },
+      { l: '④ 弯头局部阻力 (' + inp.fittingsCount + ' 个)', v: fmt(c.lossMinorMpa, 3) + ' MPa', s: '总损 ' + fmt(c.totalLossMpa, 3) + ' MPa · 增压需 ' + (c.deficitMpa > 0 ? fmt(c.pumpHeadM, 1) + 'm' : '0m') }
+    ];
+    for (var i = 0; i < 4; i++) {
+      var bx = 64 + (i % 2) * 488;
+      var by = 374 + Math.floor(i / 2) * 144;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(bx, by, 464, 124);
+      ctx.strokeStyle = '#c7d9e6';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, by, 464, 124);
+      ctx.fillStyle = '#4b657a';
+      ctx.font = '20px -apple-system, "PingFang SC", sans-serif';
+      ctx.fillText(lossCards[i].l, bx + 20, by + 35);
+      ctx.fillStyle = '#122636';
+      ctx.font = 'bold 34px monospace';
+      ctx.fillText(lossCards[i].v, bx + 20, by + 82);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '18px -apple-system, "PingFang SC", sans-serif';
+      ctx.fillText(lossCards[i].s, bx + 20, by + 110);
+    }
+
+    // Pipe size comparison
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(64, 686, W - 128, 514);
+    ctx.strokeStyle = '#c7d9e6';
+    ctx.strokeRect(64, 686, W - 128, 514);
+    ctx.fillStyle = '#122636';
+    ctx.font = 'bold 24px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('同等流量 (' + inp.flowLpm + ' L/min) 下常见家装管径表现对比', 90, 732);
+
+    lastResult.sizeTable.forEach(function (r, idx) {
+      var ry = 796 + idx * 74;
+      ctx.fillStyle = '#122636';
+      ctx.font = 'bold 21px -apple-system, "PingFang SC", sans-serif';
+      ctx.fillText(r.label, 90, ry);
+      ctx.fillStyle = '#4b657a';
+      ctx.font = '20px monospace';
+      ctx.fillText('流速 ' + fmt(r.velocityMs, 2) + ' m/s  |  残压 ' + fmt(r.residualMpa, 3) + ' MPa', 430, ry);
+      var st = r.status === 'ok' ? '充沛平稳' : (r.status === 'noisy' ? '够压偏吵' : (r.status === 'weak' ? '水压偏软' : '严重缺压'));
+      ctx.fillStyle = r.tone === 'safe' ? '#147a4c' : (r.tone === 'warn' ? '#a65b0a' : '#b4232c');
+      ctx.textAlign = 'right';
+      ctx.fillText(st, W - 90, ry);
+      ctx.textAlign = 'left';
+    });
+
+    ctx.fillStyle = '#4b657a';
+    ctx.font = '19px -apple-system, "PingFang SC", sans-serif';
+    var foot = '声明：默认数值为虚构工程示例，按 20°C 清水单支串联定常管流估算，不含多支路环网或结垢缩径实测。';
+    wrapText(ctx, foot, W - 128).slice(0, 2).forEach(function (ln, li) {
+      ctx.fillText(ln, 64, 1252 + li * 28);
+    });
+
+    canvas.toBlob(function (blob) {
+      if (!blob) return;
+      triggerDownload(blob, 'meter-to-shower-card.png');
+      setStatus('已导出 1080×1350 水压瀑布卡 PNG。');
+    }, 'image/png');
+  }
+
+  Core.PRESETS.forEach(function (p) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'preset-btn';
+    btn.textContent = p.label;
+    btn.title = p.note;
+    btn.addEventListener('click', function () {
+      lastUndoSnapshot = null;
+      els.undoBar.classList.remove('show');
+      state = Core.cloneInput(p.input);
+      syncInputs();
+      recompute(true);
+      setStatus('已切换水路场景：' + p.label);
+    });
+    els.presetBar.appendChild(btn);
+  });
+
+  [els.inpInlet, els.inpFlow, els.inpId, els.inpLen, els.inpElev, els.inpFit, els.inpDev, els.inpRough, els.inpTarget].forEach(function (el) {
+    el.addEventListener('input', function () { recompute(true); });
+    el.addEventListener('change', function () { recompute(true); });
+  });
+
+  els.sugList.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('button[data-sug-idx]');
+    if (!btn || !lastResult || !lastResult.ok) return;
+    var sug = lastResult.suggestions[Number(btn.getAttribute('data-sug-idx'))];
+    if (!sug || !sug.patch) return;
+    lastUndoSnapshot = Core.cloneInput(state);
+    lastUndoLabel = sug.title;
+    Object.keys(sug.patch).forEach(function (k) { state[k] = sug.patch[k]; });
+    syncInputs();
+    recompute(true);
+    els.undoText.textContent = '已试改：' + lastUndoLabel;
+    els.undoBar.classList.add('show');
+    setStatus('已试改水路参数并重算。');
+  });
+
+  els.btnUndo.addEventListener('click', function () {
+    if (!lastUndoSnapshot) return;
+    state = Core.cloneInput(lastUndoSnapshot);
+    lastUndoSnapshot = null;
+    els.undoBar.classList.remove('show');
+    syncInputs();
+    recompute(true);
+    setStatus('已撤销上次试改，恢复原参数。');
+  });
+
+  els.sizeBody.addEventListener('click', function (ev) {
+    var tr = ev.target.closest('tr[data-idmm]');
+    if (!tr) return;
+    els.inpId.value = tr.getAttribute('data-idmm');
+    recompute(true);
+    setStatus('已切至主管内径 ' + tr.getAttribute('data-idmm') + ' mm。');
+  });
+
+  els.btnReset.addEventListener('click', function () {
+    lastUndoSnapshot = null;
+    els.undoBar.classList.remove('show');
+    state = Core.cloneInput(Core.DEFAULT_INPUT);
+    syncInputs();
+    recompute(true);
+    setStatus('已恢复默认虚构工程示例。');
+  });
+
+  els.btnImportJson.addEventListener('click', function () {
+    els.fileImport.value = '';
+    els.fileImport.click();
+  });
+
+  els.fileImport.addEventListener('change', function () {
+    var f = els.fileImport.files && els.fileImport.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var parsed = JSON.parse(String(reader.result || ''));
+        var cand = parsed && parsed.input ? parsed.input : parsed;
+        var chk = Core.validateInput(cand);
+        if (!chk.ok) {
+          setStatus('导入失败：JSON 参数无效（' + chk.errors[0] + '），已保留当前输入。');
+          return;
+        }
+        state = Core.cloneInput(chk.input);
+        lastUndoSnapshot = null;
+        els.undoBar.classList.remove('show');
+        syncInputs();
+        recompute(true);
+        setStatus('已导入 JSON 备份并重算。');
+      } catch (e) {
+        setStatus('导入失败：文件不是合法的 JSON 格式，已保留当前输入。');
+      }
+    };
+    reader.readAsText(f, 'utf-8');
+  });
+
+  els.btnCsv.addEventListener('click', exportCsv);
+  els.btnMd.addEventListener('click', exportMd);
+  els.btnJson.addEventListener('click', exportJson);
+  els.btnPng.addEventListener('click', exportPng);
+
+  var restored = loadLocal();
+  syncInputs();
+  recompute(false);
+  setStatus(restored ? '已从本机浏览器恢复上次保存的水路配置。' : '当前加载默认虚构工程示例（4分管 13.2 mm 过 18 L/min）。');
+})();
+
+</script>
+</body>
+</html>
